@@ -1,70 +1,58 @@
-import gradio as gr
-from huggingface_hub import InferenceClient
+import os
+import streamlit as st
+from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_groq import ChatGroq
 
+# Read HF secret
+groq_api_key = os.getenv("GROQ_API_KEY")
 
-def respond(
-    message,
-    history: list[dict[str, str]],
-    system_message,
-    max_tokens,
-    temperature,
-    top_p,
-    hf_token: gr.OAuthToken,
-):
-    """
-    For more information on `huggingface_hub` Inference API support, please check the docs: https://huggingface.co/docs/huggingface_hub/v0.22.2/en/guides/inference
-    """
-    client = InferenceClient(token=hf_token.token, model="openai/gpt-oss-20b")
+if not groq_api_key:
+    st.error("GROQ_API_KEY not found. Please add it in HuggingFace Secrets!")
+    st.stop()
 
-    messages = [{"role": "system", "content": system_message}]
-
-    messages.extend(history)
-
-    messages.append({"role": "user", "content": message})
-
-    response = ""
-
-    for message in client.chat_completion(
-        messages,
-        max_tokens=max_tokens,
-        stream=True,
-        temperature=temperature,
-        top_p=top_p,
-    ):
-        choices = message.choices
-        token = ""
-        if len(choices) and choices[0].delta.content:
-            token = choices[0].delta.content
-
-        response += token
-        yield response
-
-
-"""
-For information on how to customize the ChatInterface, peruse the gradio docs: https://www.gradio.app/docs/chatinterface
-"""
-chatbot = gr.ChatInterface(
-    respond,
-    type="messages",
-    additional_inputs=[
-        gr.Textbox(value="You are a friendly Chatbot.", label="System message"),
-        gr.Slider(minimum=1, maximum=2048, value=512, step=1, label="Max new tokens"),
-        gr.Slider(minimum=0.1, maximum=4.0, value=0.7, step=0.1, label="Temperature"),
-        gr.Slider(
-            minimum=0.1,
-            maximum=1.0,
-            value=0.95,
-            step=0.05,
-            label="Top-p (nucleus sampling)",
-        ),
-    ],
+model = ChatGroq(
+    groq_api_key=groq_api_key,
+    model_name="llama-3.1-8b-instant"
 )
 
-with gr.Blocks() as demo:
-    with gr.Sidebar():
-        gr.LoginButton()
-    chatbot.render()
+st.set_page_config(page_title="AI Chatbot", layout="wide")
 
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
-if __name__ == "__main__":
-    demo.launch()
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful assistant. Always answer in {language}. Use conversation history."),
+    ("placeholder", "{messages}"),
+    ("human", "{user_input}")
+])
+
+with st.sidebar:
+    st.header("Settings")
+    language = st.selectbox("Choose response language:", ["English", "Hindi"])
+
+st.title("🤖 AI Chatbot with Memory")
+
+for msg in st.session_state.messages:
+    role = "user" if isinstance(msg, HumanMessage) else "assistant"
+    with st.chat_message(role):
+        st.write(msg.content)
+
+user_input = st.chat_input("Type your message...")
+
+if user_input:
+    st.session_state.messages.append(HumanMessage(content=user_input))
+
+    chain_input = {
+        "messages": st.session_state.messages,
+        "user_input": user_input,
+        "language": language
+    }
+
+    response = model.invoke(prompt.format(**chain_input))
+
+    bot_msg = AIMessage(content=response.content)
+    st.session_state.messages.append(bot_msg)
+
+    with st.chat_message("assistant"):
+        st.write(response.content)
