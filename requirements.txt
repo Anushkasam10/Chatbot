@@ -1,3 +1,4 @@
+streamlit
 fastapi
 langchain
 langchain-core
