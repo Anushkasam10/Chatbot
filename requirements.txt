@@ -5,3 +5,5 @@ langchain-groq
 langserve
 python-dotenv
 pydantic
+sentence_transformers
+
