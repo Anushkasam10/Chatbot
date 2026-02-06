@@ -16,7 +16,7 @@ model = ChatGroq(
     model_name="llama-3.1-8b-instant"
 )
 
-st.set_page_config(page_title="AI Chatbot", layout="wide")
+st.set_page_config(page_title="AI Chatbot (with memory)", layout="wide")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
