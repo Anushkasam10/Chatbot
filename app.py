@@ -64,7 +64,7 @@ def clear_history():
     return "", ""
 
 
-# -------- UI --------
+# UI 
 with gr.Blocks() as demo:
 
     gr.Markdown("## 🤖 AI Chatbot")
