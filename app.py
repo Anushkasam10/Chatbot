@@ -1,87 +1,92 @@
 import os
 import gradio as gr
+from openai import OpenAI
 from langchain_core.messages import HumanMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
+from config import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 
-# Load Groq Key from HuggingFace Secrets
-groq_api_key = os.getenv("GROQ_API_KEY")
+# Load OpenAI API key
+openai_api_key = os.getenv("OPENAI_API_KEY")
 
-if not groq_api_key:
-    raise ValueError("GROQ_API_KEY not found. Please add it in HuggingFace Secrets!")
+client = OpenAI(api_key=openai_api_key)
 
-# LLM Model
-model = ChatGroq(
-    groq_api_key=groq_api_key,
-    model_name="llama-3.1-8b-instant"
-)
+# Memory list
+conversation = []
 
-# Prompt Template
+# Updated system prompt
 prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful assistant. Always answer in {language}. Use conversation history."),
+    ("system",
+     "You are a polite, professional, and highly helpful AI assistant. "
+     "Always respond in {language}. Be concise, respectful, and accurate."),
     ("placeholder", "{messages}"),
     ("human", "{user_input}")
 ])
 
-# 🔵 Memory variable (kept outside the function)
-memory = []
 
+def chat_fn(user_input, language):
 
-def chat(user_input, language):
-    global memory
+    # Append user message to memory
+    conversation.append(HumanMessage(content=user_input))
 
-    # Add user message to memory
-    memory.append(HumanMessage(content=user_input))
-
-    # Build chain input
     chain_input = {
-        "messages": memory,
+        "messages": conversation,
         "user_input": user_input,
         "language": language
     }
 
-    # Ask model
-    response = model.invoke(prompt.format(**chain_input))
+    full_prompt = prompt.format(**chain_input)
 
-    # Add bot reply to memory
-    bot_reply = response.content
-    memory.append(AIMessage(content=bot_reply))
+    # Convert LangChain messages → OpenAI format
+    message_payload = []
+    for msg in full_prompt.to_messages():
+        role = "user" if msg.type == "human" else "system"
+        if msg.type == "ai":
+            role = "assistant"
+        message_payload.append({"role": role, "content": msg.content})
 
-    # Return updated chat history for Gradio Chatbot
-    chat_history = []
-    for msg in memory:
-        if isinstance(msg, HumanMessage):
-            chat_history.append(("user", msg.content))
-        else:
-            chat_history.append(("assistant", msg.content))
+    # Make OpenAI request
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",   # change to any paid OpenAI model
+        messages=message_payload
+    )
 
-    return chat_history
+    bot_reply = response.choices[0].message.content
 
+    # Add assistant reply to memory
+    conversation.append(AIMessage(content=bot_reply))
 
-def clear_memory():
-    global memory
-    memory = []
-    return []
+    # Send reply to UI & clear input field
+    return bot_reply, gr.update(value="")
 
 
-# ------------------ UI ------------------
-with gr.Blocks(title="AI Chatbot with Memory") as demo:
-    gr.Markdown("<h1>🤖 AI Chatbot with Memory</h1>")
-    
+def clear_history():
+    conversation.clear()
+    return "", ""
+
+
+# -------- UI --------
+with gr.Blocks() as demo:
+
+    gr.Markdown("## 🤖 AI Chatbot")
+
     language = gr.Dropdown(
-        ["English", "Hindi"],
-        value="English",
+        choices=SUPPORTED_LANGUAGES,
+        value=DEFAULT_LANGUAGE,
         label="Choose Response Language"
     )
 
     chatbot = gr.Chatbot(height=450)
 
-    msg_box = gr.Textbox(placeholder="Type your message...", label="Message")
+    msg = gr.Textbox(label="Message", placeholder="Type here...")
 
     send_btn = gr.Button("Send")
-    clear_btn = gr.Button("Clear Chat")
+    clear_btn = gr.Button("Clear")
 
-    send_btn.click(fn=chat, inputs=[msg_box, language], outputs=chatbot)
-    clear_btn.click(fn=clear_memory, inputs=None, outputs=chatbot)
+    # ENTER key + Send button
+    msg.submit(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
+    send_btn.click(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
 
-demo.launch()
+    clear_btn.click(clear_history, outputs=[chatbot, msg])
+
+
+demo.launch(server_name="0.0.0.0", server_port=7860)
