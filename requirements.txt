@@ -1,4 +1,4 @@
 gradio>=4.0
-langchain-core>=0.3
-openai
+langchain-core
+openai>=1.55.0
 python-dotenv
