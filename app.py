@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
 from config import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 
-# Load OpenAI API key
+# OpenAI API key
 openai_api_key = os.getenv("OPENAI_API_KEY")
 
 client = OpenAI(api_key=openai_api_key)
