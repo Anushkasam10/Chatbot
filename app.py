@@ -6,27 +6,26 @@ from config import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 # Load OpenAI key
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-conversation = []   # memory
+# Chat memory in OPENAI message format
+conversation = []
 
 
 SYSTEM_PROMPT = """
-You are a polite, professional and friendly AI assistant.
-Always respond in {language}.
-Keep replies concise, clear and helpful.
+You are a polite, professional, helpful AI assistant.
+Always reply in {language}.
+Keep responses concise, friendly and respectful.
 """
 
 
-def chat_fn(user_input, language):
+def chat_fn(user_input, language, chat_history):
 
-    # build OpenAI message format
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT.format(language=language)}
-    ]
+    # Build OpenAI messages
+    messages = [{"role": "system", "content": SYSTEM_PROMPT.format(language=language)}]
 
-    # Add previous chat memory
+    # Add past memory
     messages.extend(conversation)
 
-    # Add user message
+    # Add latest user query
     messages.append({"role": "user", "content": user_input})
 
     # Call OpenAI
@@ -37,11 +36,15 @@ def chat_fn(user_input, language):
 
     bot_reply = response.choices[0].message.content
 
-    # update memory-----
+    # Store in memory
     conversation.append({"role": "user", "content": user_input})
     conversation.append({"role": "assistant", "content": bot_reply})
 
-    return bot_reply, gr.update(value="")   # Clear input box
+    # Update chat UI
+    chat_history.append(("user", user_input))
+    chat_history.append(("assistant", bot_reply))
+
+    return chat_history, gr.update(value="")   # clears input box
 
 
 def clear_history():
@@ -49,7 +52,7 @@ def clear_history():
     return [], ""
 
 
-# -------- UI ----------
+# UI -----------------------------
 with gr.Blocks() as demo:
 
     gr.Markdown("## 🤖 AI Chatbot")
@@ -67,9 +70,11 @@ with gr.Blocks() as demo:
     send = gr.Button("Send")
     clear = gr.Button("Clear")
 
-    # ENTER + button click
-    msg.submit(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
-    send.click(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
+    # Enter key
+    msg.submit(chat_fn, [msg, language, chatbot], [chatbot, msg])
+
+    # Click button
+    send.click(chat_fn, [msg, language, chatbot], [chatbot, msg])
 
     clear.click(clear_history, outputs=[chatbot, msg])
 
