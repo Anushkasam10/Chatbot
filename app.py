@@ -1,70 +1,55 @@
 import os
 import gradio as gr
 from openai import OpenAI
-from langchain_core.messages import HumanMessage, AIMessage
-from langchain_core.prompts import ChatPromptTemplate
 from config import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 
-# OpenAI API key
-openai_api_key = os.getenv("OPENAI_API_KEY")
+# Load OpenAI key
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-client = OpenAI(api_key=openai_api_key)
+conversation = []   # memory
 
-# Memory list
-conversation = []
 
-# Updated system prompt
-prompt = ChatPromptTemplate.from_messages([
-    ("system",
-     "You are a polite, professional, and highly helpful AI assistant. "
-     "Always respond in {language}. Be concise, respectful, and accurate."),
-    ("placeholder", "{messages}"),
-    ("human", "{user_input}")
-])
+SYSTEM_PROMPT = """
+You are a polite, professional and friendly AI assistant.
+Always respond in {language}.
+Keep replies concise, clear and helpful.
+"""
 
 
 def chat_fn(user_input, language):
 
-    # Append user message to memory
-    conversation.append(HumanMessage(content=user_input))
+    # build OpenAI message format
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT.format(language=language)}
+    ]
 
-    chain_input = {
-        "messages": conversation,
-        "user_input": user_input,
-        "language": language
-    }
+    # Add previous chat memory
+    messages.extend(conversation)
 
-    full_prompt = prompt.format(**chain_input)
+    # Add user message
+    messages.append({"role": "user", "content": user_input})
 
-    # Convert LangChain messages → OpenAI format
-    message_payload = []
-    for msg in full_prompt.to_messages():
-        role = "user" if msg.type == "human" else "system"
-        if msg.type == "ai":
-            role = "assistant"
-        message_payload.append({"role": role, "content": msg.content})
-
-    # Make OpenAI request
+    # Call OpenAI
     response = client.chat.completions.create(
-        model="gpt-4o-mini",   # change to any paid OpenAI model
-        messages=message_payload
+        model="gpt-4o-mini",
+        messages=messages
     )
 
     bot_reply = response.choices[0].message.content
 
-    # Add assistant reply to memory
-    conversation.append(AIMessage(content=bot_reply))
+    # update memory
+    conversation.append({"role": "user", "content": user_input})
+    conversation.append({"role": "assistant", "content": bot_reply})
 
-    # Send reply to UI & clear input field
-    return bot_reply, gr.update(value="")
+    return bot_reply, gr.update(value="")   # Clear input box
 
 
 def clear_history():
     conversation.clear()
-    return "", ""
+    return [], ""
 
 
-# UI 
+# -------- UI ----------
 with gr.Blocks() as demo:
 
     gr.Markdown("## 🤖 AI Chatbot")
@@ -75,18 +60,18 @@ with gr.Blocks() as demo:
         label="Choose Response Language"
     )
 
-    chatbot = gr.Chatbot(height=450)
+    chatbot = gr.Chatbot(type="messages", height=450)
 
-    msg = gr.Textbox(label="Message", placeholder="Type here...")
+    msg = gr.Textbox(label="Message", placeholder="Type your message...")
 
-    send_btn = gr.Button("Send")
-    clear_btn = gr.Button("Clear")
+    send = gr.Button("Send")
+    clear = gr.Button("Clear")
 
-    # ENTER key + Send button
+    # ENTER + button click
     msg.submit(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
-    send_btn.click(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
+    send.click(chat_fn, inputs=[msg, language], outputs=[chatbot, msg])
 
-    clear_btn.click(clear_history, outputs=[chatbot, msg])
+    clear.click(clear_history, outputs=[chatbot, msg])
 
 
 demo.launch(server_name="0.0.0.0", server_port=7860)
