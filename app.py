@@ -37,7 +37,7 @@ def chat_fn(user_input, language):
 
     bot_reply = response.choices[0].message.content
 
-    # update memory
+    # update memory-----
     conversation.append({"role": "user", "content": user_input})
     conversation.append({"role": "assistant", "content": bot_reply})
 
