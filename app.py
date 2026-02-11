@@ -6,9 +6,8 @@ from config import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 # Load OpenAI key
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# Chat memory in OPENAI message format
+# Chat memory in OPENAI format
 conversation = []
-
 
 SYSTEM_PROMPT = """
 You are a polite, professional, helpful AI assistant.
@@ -19,16 +18,16 @@ Keep responses concise, friendly and respectful.
 
 def chat_fn(user_input, language, chat_history):
 
-    # Build OpenAI messages
+    # Build messages list for OpenAI
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(language=language)}]
 
-    # Add past memory
+    # Add stored conversation
     messages.extend(conversation)
 
-    # Add latest user query
+    # Add new user message
     messages.append({"role": "user", "content": user_input})
 
-    # Call OpenAI
+    # Call OpenAI API
     response = client.chat.completions.create(
         model="gpt-4o-mini",
         messages=messages
@@ -36,15 +35,14 @@ def chat_fn(user_input, language, chat_history):
 
     bot_reply = response.choices[0].message.content
 
-    # Store in memory
+    # Save to memory
     conversation.append({"role": "user", "content": user_input})
     conversation.append({"role": "assistant", "content": bot_reply})
 
-    # Update chat UI
-    chat_history.append(("user", user_input))
-    chat_history.append(("assistant", bot_reply))
+    # Update UI history: (user_message, bot_message)
+    chat_history.append((user_input, bot_reply))
 
-    return chat_history, gr.update(value="")   # clears input box
+    return chat_history, gr.update(value="")  # Clear textbox
 
 
 def clear_history():
@@ -63,19 +61,16 @@ with gr.Blocks() as demo:
         label="Choose Response Language"
     )
 
-    chatbot = gr.Chatbot(type="messages", height=450)
+    # FIX: remove type="messages"
+    chatbot = gr.Chatbot(height=450)
 
     msg = gr.Textbox(label="Message", placeholder="Type your message...")
 
     send = gr.Button("Send")
     clear = gr.Button("Clear")
 
-    # Enter key
     msg.submit(chat_fn, [msg, language, chatbot], [chatbot, msg])
-
-    # Click button
     send.click(chat_fn, [msg, language, chatbot], [chatbot, msg])
-
     clear.click(clear_history, outputs=[chatbot, msg])
 
 
